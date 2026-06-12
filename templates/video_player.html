@@ -1,0 +1,269 @@
+{% extends "base.html" %}
+
+{% block title %}Video Player - Fish Detection{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">🎬 Video Player with Fish Detection</h1>
+    
+    <div class="info-box">
+        <h3>About Video Detection</h3>
+        <p>Process all video frames with fish detection and play them as a video. The system will detect fish in each frame and create a smooth playback with bounding boxes.</p>
+    </div>
+
+    <div class="card">
+        <h3>Video Processing Configuration</h3>
+        <form id="video-form">
+            <div class="form-group">
+                <label for="conf_threshold">Confidence Threshold: <span id="conf-value">0.25</span></label>
+                <input type="range" id="conf_threshold" name="conf_threshold" 
+                       min="0.1" max="0.9" step="0.05" value="0.25"
+                       oninput="document.getElementById('conf-value').textContent = this.value">
+                <small>Lower values detect more fish (but may include false positives). Higher values are more selective.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="fps">Playback Speed (FPS): <span id="fps-value">10</span></label>
+                <input type="range" id="fps" name="fps" 
+                       min="1" max="30" step="1" value="10"
+                       oninput="document.getElementById('fps-value').textContent = this.value">
+                <small>Frames per second for video playback. Higher = faster playback.</small>
+            </div>
+
+            <button type="button" id="process-btn" class="btn btn-primary btn-large" onclick="processVideo()">
+                🎬 Process & Play Video
+            </button>
+        </form>
+    </div>
+
+    <div id="processing-section" style="display: none;">
+        <div class="card">
+            <h3>Processing Frames...</h3>
+            <div class="progress-bar">
+                <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p id="progress-text" class="progress-text">Processing frame 0/0...</p>
+        </div>
+    </div>
+
+    <div id="player-section" style="display: none;">
+        <div class="card">
+            <h3>🎥 Video Player</h3>
+            
+            <div class="video-player-container">
+                <div class="video-display">
+                    <img id="current-frame" src="" alt="Video Frame">
+                    <div class="frame-overlay">
+                        <div class="frame-info">
+                            <span id="frame-counter">Frame 0/0</span>
+                            <span id="detection-count">Fish: 0</span>
+                        </div>
+                    </div>
+                </div>
+                
+                <div class="video-controls">
+                    <button class="control-btn" onclick="firstFrame()" title="First Frame">⏮</button>
+                    <button class="control-btn" onclick="previousFrame()" title="Previous Frame">◀</button>
+                    <button class="control-btn play-btn" id="play-btn" onclick="togglePlay()" title="Play/Pause">▶</button>
+                    <button class="control-btn" onclick="nextFrame()" title="Next Frame">▶</button>
+                    <button class="control-btn" onclick="lastFrame()" title="Last Frame">⏭</button>
+                    
+                    <div class="speed-control">
+                        <label>Speed:</label>
+                        <select id="playback-speed" onchange="changeSpeed()">
+                            <option value="500">0.5x</option>
+                            <option value="200">1x</option>
+                            <option value="100" selected>2x</option>
+                            <option value="50">4x</option>
+                        </select>
+                    </div>
+                </div>
+                
+                <div class="timeline">
+                    <input type="range" id="timeline" min="0" max="100" value="0" 
+                           oninput="seekToFrame(this.value)">
+                </div>
+            </div>
+
+            <div class="video-actions">
+                <a id="download-video-btn" href="#" class="btn btn-primary" download>
+                    📥 Download Video
+                </a>
+                <button class="btn btn-secondary" onclick="processVideo()">
+                    🔄 Re-process with Different Settings
+                </button>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📊 Detection Statistics</h3>
+            <div id="video-stats" class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-value" id="total-frames-stat">0</div>
+                    <div class="stat-label">Total Frames</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="total-detections">0</div>
+                    <div class="stat-label">Total Detections</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="avg-detections">0</div>
+                    <div class="stat-label">Avg Fish/Frame</div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    {% if status.error %}
+    <div class="alert alert-error">
+        <strong>Error:</strong> {{ status.error }}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let allFrames = [];
+let currentFrameIndex = 0;
+let isPlaying = false;
+let playInterval = null;
+let playbackSpeed = 100;
+
+function processVideo() {
+    const confThreshold = document.getElementById('conf_threshold').value;
+    const fps = document.getElementById('fps').value;
+    const btn = document.getElementById('process-btn');
+    const processingSection = document.getElementById('processing-section');
+    const playerSection = document.getElementById('player-section');
+    const progressFill = document.getElementById('progress-fill');
+    const progressText = document.getElementById('progress-text');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Processing...';
+    processingSection.style.display = 'block';
+    playerSection.style.display = 'none';
+    progressFill.style.width = '0%';
+    progressText.textContent = 'Starting video processing...';
+
+    fetch('/api/process-video', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            conf_threshold: parseFloat(confThreshold),
+            fps: parseInt(fps)
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            allFrames = data.frames;
+            currentFrameIndex = 0;
+            
+            // Update progress
+            progressFill.style.width = '100%';
+            progressText.textContent = `Processed ${data.total_frames} frames!`;
+            
+            // Show player
+            setTimeout(() => {
+                processingSection.style.display = 'none';
+                playerSection.style.display = 'block';
+                
+                // Update stats with real data
+                document.getElementById('total-frames-stat').textContent = data.total_frames;
+                document.getElementById('total-detections').textContent = data.total_detections;
+                document.getElementById('avg-detections').textContent = data.avg_detections_per_frame;
+                
+                // Set download link
+                document.getElementById('download-video-btn').href = data.video_url;
+                
+                // Show first frame
+                showFrame(0);
+            }, 500);
+        } else {
+            alert('Error: ' + data.error);
+            btn.disabled = false;
+            btn.textContent = '🎬 Process & Play Video';
+        }
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+        btn.disabled = false;
+        btn.textContent = '🎬 Process & Play Video';
+    });
+}
+
+function showFrame(index) {
+    if (allFrames.length === 0) return;
+    
+    currentFrameIndex = Math.max(0, Math.min(index, allFrames.length - 1));
+    const frame = allFrames[currentFrameIndex];
+    
+    document.getElementById('current-frame').src = frame.image;
+    document.getElementById('frame-counter').textContent = `Frame ${frame.frame_number}/${allFrames.length}`;
+    document.getElementById('detection-count').textContent = `Fish: ${frame.detections}`;
+    document.getElementById('timeline').value = (currentFrameIndex / (allFrames.length - 1)) * 100;
+}
+
+function togglePlay() {
+    if (isPlaying) {
+        pausePlayback();
+    } else {
+        startPlayback();
+    }
+}
+
+function startPlayback() {
+    isPlaying = true;
+    document.getElementById('play-btn').textContent = '⏸';
+    
+    playInterval = setInterval(() => {
+        currentFrameIndex++;
+        if (currentFrameIndex >= allFrames.length) {
+            currentFrameIndex = 0; // Loop back to start
+        }
+        showFrame(currentFrameIndex);
+    }, playbackSpeed);
+}
+
+function pausePlayback() {
+    isPlaying = false;
+    document.getElementById('play-btn').textContent = '▶';
+    if (playInterval) {
+        clearInterval(playInterval);
+        playInterval = null;
+    }
+}
+
+function nextFrame() {
+    showFrame(currentFrameIndex + 1);
+}
+
+function previousFrame() {
+    showFrame(currentFrameIndex - 1);
+}
+
+function firstFrame() {
+    showFrame(0);
+}
+
+function lastFrame() {
+    showFrame(allFrames.length - 1);
+}
+
+function seekToFrame(percentage) {
+    const index = Math.floor((percentage / 100) * (allFrames.length - 1));
+    showFrame(index);
+}
+
+function changeSpeed() {
+    playbackSpeed = parseInt(document.getElementById('playback-speed').value);
+    if (isPlaying) {
+        pausePlayback();
+        startPlayback();
+    }
+}
+</script>
+{% endblock %}

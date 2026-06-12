@@ -1,0 +1,209 @@
+{% extends "base.html" %}
+
+{% block title %}Test Image - Fish Detection{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">🔍 Test Fish Detection</h1>
+    
+    <div class="info-box">
+        <h3>About Image Testing</h3>
+        <p>Upload an image to test your trained model. The model will detect fish in the image and show the results with bounding boxes and confidence scores.</p>
+    </div>
+
+    <div class="card">
+        <h3>Upload Image</h3>
+        <form id="upload-form" enctype="multipart/form-data">
+            <div class="form-group">
+                <label for="image">Select Image:</label>
+                <input type="file" id="image" name="image" accept="image/*" required>
+                <small>Supported formats: PNG, JPG, JPEG, BMP, TIFF (Max 16MB)</small>
+            </div>
+
+            <div class="form-group">
+                <label for="conf_threshold">Confidence Threshold: <span id="conf-value">0.25</span></label>
+                <input type="range" id="conf_threshold" name="conf_threshold" 
+                       min="0.1" max="0.9" step="0.05" value="0.25"
+                       oninput="document.getElementById('conf-value').textContent = this.value">
+                <small>Lower values detect more fish (but may include false positives). Higher values are more selective.</small>
+            </div>
+
+            <button type="submit" id="detect-btn" class="btn btn-primary btn-large">
+                🔍 Detect Fish
+            </button>
+        </form>
+    </div>
+
+    <div id="loading-section" style="display: none;">
+        <div class="card">
+            <h3>Analyzing Image...</h3>
+            <div class="progress-bar">
+                <div class="progress-fill" style="width: 100%"></div>
+            </div>
+            <p class="progress-text">Running detection model...</p>
+        </div>
+    </div>
+
+    <div id="results-section" style="display: none;">
+        <div class="card">
+            <h3>🎯 Detection Results</h3>
+            <div id="result-message" class="alert"></div>
+            
+            <div id="result-stats" class="stats-grid">
+                <div class="stat-item">
+                    <div class="stat-value" id="num-fish">0</div>
+                    <div class="stat-label">Fish Detected</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="avg-confidence">0%</div>
+                    <div class="stat-label">Avg Confidence</div>
+                </div>
+                <div class="stat-item">
+                    <div class="stat-value" id="max-confidence">0%</div>
+                    <div class="stat-label">Max Confidence</div>
+                </div>
+            </div>
+
+            <div class="images-comparison">
+                <div class="image-panel">
+                    <h4>📷 Original Image</h4>
+                    <div class="image-container">
+                        <img id="original-image" src="" alt="Original Image">
+                    </div>
+                </div>
+                <div class="image-panel">
+                    <h4>🎯 Detection Result</h4>
+                    <div class="image-container">
+                        <img id="result-image" src="" alt="Detection Result">
+                    </div>
+                </div>
+            </div>
+
+            <div id="detections-list" class="detections-list">
+                <h4>📋 Detection Details:</h4>
+                <div id="detection-items"></div>
+            </div>
+        </div>
+    </div>
+
+    {% if status.error %}
+    <div class="alert alert-error">
+        <strong>Error:</strong> {{ status.error }}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.getElementById('upload-form').addEventListener('submit', function(e) {
+    e.preventDefault();
+    
+    const fileInput = document.getElementById('image');
+    const confThreshold = document.getElementById('conf_threshold').value;
+    const btn = document.getElementById('detect-btn');
+    const loadingSection = document.getElementById('loading-section');
+    const resultsSection = document.getElementById('results-section');
+    
+    // Validate file
+    if (fileInput.files.length === 0) {
+        alert('Please select an image file');
+        return;
+    }
+    
+    // Read and display original image immediately
+    const reader = new FileReader();
+    reader.onload = function(e) {
+        document.getElementById('original-image').src = e.target.result;
+    };
+    reader.readAsDataURL(fileInput.files[0]);
+    
+    // Create form data
+    const formData = new FormData();
+    formData.append('image', fileInput.files[0]);
+    formData.append('conf_threshold', confThreshold);
+    
+    // Show loading
+    btn.disabled = true;
+    btn.textContent = '⏳ Processing...';
+    loadingSection.style.display = 'block';
+    resultsSection.style.display = 'none';
+    
+    // Send request
+    fetch('/api/detect', {
+        method: 'POST',
+        body: formData
+    })
+    .then(response => response.json())
+    .then(data => {
+        loadingSection.style.display = 'none';
+        resultsSection.style.display = 'block';
+        
+        if (data.success) {
+            // Show success message
+            const resultMessage = document.getElementById('result-message');
+            resultMessage.className = 'alert alert-success';
+            resultMessage.innerHTML = `<strong>Success!</strong> ${data.message}`;
+            
+            // Update stats
+            document.getElementById('num-fish').textContent = data.num_fish;
+            
+            if (data.detections.length > 0) {
+                const avgConf = data.detections.reduce((sum, det) => sum + det.confidence, 0) / data.detections.length;
+                const maxConf = Math.max(...data.detections.map(det => det.confidence));
+                document.getElementById('avg-confidence').textContent = (avgConf * 100).toFixed(1) + '%';
+                document.getElementById('max-confidence').textContent = (maxConf * 100).toFixed(1) + '%';
+            } else {
+                document.getElementById('avg-confidence').textContent = '0%';
+                document.getElementById('max-confidence').textContent = '0%';
+            }
+            
+            // Display result image with detections
+            document.getElementById('result-image').src = data.image;
+            
+            // Display detection details
+            const detectionItems = document.getElementById('detection-items');
+            detectionItems.innerHTML = '';
+            
+            if (data.detections.length > 0) {
+                data.detections.forEach((det, index) => {
+                    const item = document.createElement('div');
+                    item.className = 'detection-item';
+                    item.innerHTML = `
+                        <div class="detection-header">
+                            <span class="detection-class">🐟 ${det.class}</span>
+                            <span class="detection-conf">${(det.confidence * 100).toFixed(1)}%</span>
+                        </div>
+                        <div class="detection-bbox">
+                            <strong>Location:</strong> (${det.bbox.x1.toFixed(0)}, ${det.bbox.y1.toFixed(0)}) to (${det.bbox.x2.toFixed(0)}, ${det.bbox.y2.toFixed(0)})
+                        </div>
+                    `;
+                    detectionItems.appendChild(item);
+                });
+            } else {
+                detectionItems.innerHTML = '<p style="text-align: center; padding: 1rem; color: var(--text-secondary);">No fish detected in this image. Try lowering the confidence threshold.</p>';
+            }
+        } else {
+            // Show error
+            const resultMessage = document.getElementById('result-message');
+            resultMessage.className = 'alert alert-error';
+            resultMessage.innerHTML = `<strong>Error:</strong> ${data.error}`;
+        }
+        
+        btn.disabled = false;
+        btn.textContent = '🔍 Detect Fish';
+    })
+    .catch(error => {
+        loadingSection.style.display = 'none';
+        resultsSection.style.display = 'block';
+        
+        const resultMessage = document.getElementById('result-message');
+        resultMessage.className = 'alert alert-error';
+        resultMessage.innerHTML = `<strong>Error:</strong> ${error.message}`;
+        
+        btn.disabled = false;
+        btn.textContent = '🔍 Detect Fish';
+    });
+});
+</script>
+{% endblock %}

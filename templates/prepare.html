@@ -1,0 +1,120 @@
+{% extends "base.html" %}
+
+{% block title %}Prepare Data - Fish Detection{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">📊 Data Preparation</h1>
+    
+    <div class="info-box">
+        <h3>About Data Preparation</h3>
+        <p>This step converts CVAT XML annotations to YOLO format and splits the dataset into training and validation sets (80/20 split).</p>
+    </div>
+
+    <div class="card">
+        <h3>Dataset Information</h3>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Source:</span>
+                <span class="info-value">Dataset/Video/annotations.xml</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Images:</span>
+                <span class="info-value">Dataset/Video/images/</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Output:</span>
+                <span class="info-value">Dataset/yolo_dataset/</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Status:</span>
+                <span class="info-value" id="dataset-status">{{ 'Ready' if status.data_prepared else 'Not Prepared' }}</span>
+            </div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Prepare Dataset</h3>
+        <button id="prepare-btn" class="btn btn-primary btn-large" onclick="prepareData()">
+            🚀 Start Data Preparation
+        </button>
+        
+        <div id="progress-section" style="display: none; margin-top: 20px;">
+            <div class="progress-bar">
+                <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p id="progress-text" class="progress-text">Preparing data...</p>
+        </div>
+
+        <div id="result-section" style="display: none; margin-top: 20px;">
+            <div id="result-message" class="alert"></div>
+        </div>
+    </div>
+
+    {% if status.error %}
+    <div class="alert alert-error">
+        <strong>Error:</strong> {{ status.error }}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function prepareData() {
+    const btn = document.getElementById('prepare-btn');
+    const progressSection = document.getElementById('progress-section');
+    const progressFill = document.getElementById('progress-fill');
+    const progressText = document.getElementById('progress-text');
+    const resultSection = document.getElementById('result-section');
+    const resultMessage = document.getElementById('result-message');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Processing...';
+    progressSection.style.display = 'block';
+    resultSection.style.display = 'none';
+    progressFill.style.width = '50%';
+    progressText.textContent = 'Converting annotations to YOLO format...';
+
+    fetch('/api/prepare', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        }
+    })
+    .then(response => response.json())
+    .then(data => {
+        progressFill.style.width = '100%';
+        progressText.textContent = 'Complete!';
+        
+        resultSection.style.display = 'block';
+        if (data.success) {
+            resultMessage.className = 'alert alert-success';
+            resultMessage.innerHTML = `<strong>Success!</strong> ${data.message}`;
+            document.getElementById('dataset-status').textContent = 'Ready';
+            
+            setTimeout(() => {
+                if (confirm('Data preparation complete! Go to training page?')) {
+                    window.location.href = '/train';
+                }
+            }, 1000);
+        } else {
+            resultMessage.className = 'alert alert-error';
+            resultMessage.innerHTML = `<strong>Error:</strong> ${data.error}`;
+        }
+        
+        btn.disabled = false;
+        btn.textContent = '🚀 Start Data Preparation';
+    })
+    .catch(error => {
+        progressFill.style.width = '100%';
+        resultSection.style.display = 'block';
+        resultMessage.className = 'alert alert-error';
+        resultMessage.innerHTML = `<strong>Error:</strong> ${error.message}`;
+        
+        btn.disabled = false;
+        btn.textContent = '🚀 Start Data Preparation';
+    });
+}
+</script>
+{% endblock %}

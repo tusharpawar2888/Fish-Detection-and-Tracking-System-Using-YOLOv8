@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}Results - Fish Detection{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">📁 Results & Outputs</h1>
+    
+    <div class="results-section">
+        <div class="card">
+            <h3>🎥 Output Video</h3>
+            {% if status.tracking_done %}
+            <div class="video-container">
+                <video controls width="100%">
+                    <source src="/api/video" type="video/mp4">
+                    Your browser does not support the video tag.
+                </video>
+            </div>
+            <div class="download-links">
+                <a href="/api/output/fish_tracking.mp4" class="btn btn-primary" download>
+                    📥 Download Video
+                </a>
+            </div>
+            {% else %}
+            <div class="info-box">
+                <p>Video not available yet. Please complete the tracking step first.</p>
+                <a href="{{ url_for('track_page') }}" class="btn btn-primary">Go to Tracking</a>
+            </div>
+            {% endif %}
+        </div>
+
+        <div class="card">
+            <h3>🖼️ Tracked Frames</h3>
+            <div id="frames-gallery" class="frames-gallery">
+                <p>Loading frames...</p>
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📊 Model Files</h3>
+            <div class="file-list">
+                {% if status.model_trained %}
+                <div class="file-item">
+                    <span class="file-name">Best Model (best.pt)</span>
+                    <a href="/api/download/runs/train/fish_detection/weights/best.pt" class="btn btn-small" download>
+                        📥 Download
+                    </a>
+                </div>
+                <div class="file-item">
+                    <span class="file-name">Last Model (last.pt)</span>
+                    <a href="/api/download/runs/train/fish_detection/weights/last.pt" class="btn btn-small" download>
+                        📥 Download
+                    </a>
+                </div>
+                {% else %}
+                <p>Model not trained yet.</p>
+                {% endif %}
+            </div>
+        </div>
+
+        <div class="card">
+            <h3>📈 Training Results</h3>
+            {% if status.model_trained %}
+            <div class="training-results">
+                <p>Training metrics and charts are available in:</p>
+                <code>runs/train/fish_detection/</code>
+                <div class="metrics-grid">
+                    <div class="metric-item">
+                        <strong>Results Plot:</strong>
+                        <img src="/api/download/runs/train/fish_detection/results.png" alt="Training Results" style="max-width: 100%; margin-top: 10px;">
+                    </div>
+                </div>
+            </div>
+            {% else %}
+            <p>Training results not available yet.</p>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    loadFrames();
+});
+
+function loadFrames() {
+    fetch('/api/list_frames')
+    .then(response => response.json())
+    .then(data => {
+        const gallery = document.getElementById('frames-gallery');
+        
+        if (data.frames && data.frames.length > 0) {
+            gallery.innerHTML = '';
+            
+            // Show first 12 frames
+            const framesToShow = data.frames.slice(0, 12);
+            
+            framesToShow.forEach(frame => {
+                const frameDiv = document.createElement('div');
+                frameDiv.className = 'frame-item';
+                frameDiv.innerHTML = `
+                    <img src="/api/frame/${frame}" alt="${frame}">
+                    <div class="frame-label">${frame}</div>
+                `;
+                gallery.appendChild(frameDiv);
+            });
+            
+            if (data.frames.length > 12) {
+                const moreInfo = document.createElement('div');
+                moreInfo.className = 'frame-item';
+                moreInfo.innerHTML = `
+                    <div class="more-frames">
+                        +${data.frames.length - 12} more frames
+                    </div>
+                `;
+                gallery.appendChild(moreInfo);
+            }
+        } else {
+            gallery.innerHTML = '<p>No tracked frames available yet.</p>';
+        }
+    })
+    .catch(error => {
+        console.error('Error loading frames:', error);
+        document.getElementById('frames-gallery').innerHTML = '<p>Error loading frames.</p>';
+    });
+}
+</script>
+{% endblock %}

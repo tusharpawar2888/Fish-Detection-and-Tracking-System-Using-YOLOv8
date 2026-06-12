@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block title %}Train Model - Fish Detection{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">🎯 Model Training</h1>
+    
+    <div class="info-box">
+        <h3>About Model Training</h3>
+        <p>Train a YOLOv8 model on your fish detection dataset. The trained model will be used for detecting and tracking fish in video frames.</p>
+    </div>
+
+    <div class="card">
+        <h3>Training Configuration</h3>
+        <form id="train-form">
+            <div class="form-group">
+                <label for="epochs">Epochs:</label>
+                <input type="number" id="epochs" name="epochs" value="100" min="10" max="500" required>
+                <small>Number of training iterations (10-500). More epochs = better accuracy but longer training time.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="img_size">Image Size:</label>
+                <select id="img_size" name="img_size" required>
+                    <option value="320">320x320 (Fastest)</option>
+                    <option value="416">416x416 (Fast)</option>
+                    <option value="512">512x512 (Balanced)</option>
+                    <option value="640" selected>640x640 (Recommended)</option>
+                    <option value="800">800x800 (Most Accurate)</option>
+                </select>
+                <small>Input image resolution. Larger size = better accuracy but more memory usage.</small>
+            </div>
+
+            <div class="form-group">
+                <label for="batch_size">Batch Size:</label>
+                <input type="number" id="batch_size" name="batch_size" value="16" min="1" max="64" required>
+                <small>Number of images processed at once (1-64). Reduce if you get out of memory errors.</small>
+            </div>
+
+            <button type="button" id="train-btn" class="btn btn-primary btn-large" onclick="startTraining()">
+                🚀 Start Training
+            </button>
+        </form>
+    </div>
+
+    <div id="training-progress" style="display: none;">
+        <div class="card">
+            <h3>Training Progress</h3>
+            <div class="progress-bar">
+                <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p id="progress-text" class="progress-text">Initializing training...</p>
+            <div id="training-info" class="training-info"></div>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Model Information</h3>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Model:</span>
+                <span class="info-value">YOLOv8n (Nano)</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Output:</span>
+                <span class="info-value">runs/train/fish_detection/</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Best Weights:</span>
+                <span class="info-value">runs/train/fish_detection/weights/best.pt</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Status:</span>
+                <span class="info-value" id="model-status">{{ 'Trained' if status.model_trained else 'Not Trained' }}</span>
+            </div>
+        </div>
+    </div>
+
+    {% if status.error %}
+    <div class="alert alert-error">
+        <strong>Error:</strong> {{ status.error }}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let trainingInterval;
+
+function startTraining() {
+    const epochs = document.getElementById('epochs').value;
+    const img_size = document.getElementById('img_size').value;
+    const batch_size = document.getElementById('batch_size').value;
+    const btn = document.getElementById('train-btn');
+    const progressSection = document.getElementById('training-progress');
+    const progressFill = document.getElementById('progress-fill');
+    const progressText = document.getElementById('progress-text');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Training in Progress...';
+    progressSection.style.display = 'block';
+    progressFill.style.width = '0%';
+    progressText.textContent = 'Starting training...';
+
+    fetch('/api/train', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            epochs: parseInt(epochs),
+            img_size: parseInt(img_size),
+            batch_size: parseInt(batch_size)
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            progressText.textContent = `Training started with ${data.epochs} epochs...`;
+            
+            // Start polling for progress
+            trainingInterval = setInterval(checkTrainingProgress, 2000);
+        } else {
+            alert('Error: ' + data.error);
+            btn.disabled = false;
+            btn.textContent = '🚀 Start Training';
+        }
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+        btn.disabled = false;
+        btn.textContent = '🚀 Start Training';
+    });
+}
+
+function checkTrainingProgress() {
+    fetch('/api/train_progress')
+    .then(response => response.json())
+    .then(data => {
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const btn = document.getElementById('train-btn');
+        const modelStatus = document.getElementById('model-status');
+
+        progressFill.style.width = data.progress + '%';
+        
+        if (data.progress < 100) {
+            progressText.textContent = `Training in progress: ${data.progress}%`;
+        } else {
+            progressText.textContent = 'Training complete!';
+            clearInterval(trainingInterval);
+            btn.disabled = false;
+            btn.textContent = '🚀 Start Training';
+            modelStatus.textContent = 'Trained';
+            
+            setTimeout(() => {
+                if (confirm('Training complete! Go to tracking page?')) {
+                    window.location.href = '/track';
+                }
+            }, 1000);
+        }
+    })
+    .catch(error => {
+        console.error('Error checking progress:', error);
+    });
+}
+</script>
+{% endblock %}

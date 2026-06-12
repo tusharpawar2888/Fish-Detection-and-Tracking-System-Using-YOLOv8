@@ -1,0 +1,114 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard - Fish Detection{% endblock %}
+
+{% block content %}
+<div class="dashboard">
+    <h1 class="page-title">🐟 Fish Detection & Tracking Dashboard</h1>
+    
+    <div class="status-cards">
+        <div class="status-card {% if status.data_prepared %}completed{% endif %}">
+            <div class="card-icon">📊</div>
+            <h3>Data Preparation</h3>
+            <p class="status-text">{{ 'Completed' if status.data_prepared else 'Not Started' }}</p>
+            <a href="{{ url_for('prepare_page') }}" class="btn btn-primary">
+                {{ 'View Details' if status.data_prepared else 'Start Now' }}
+            </a>
+        </div>
+
+        <div class="status-card {% if status.model_trained %}completed{% endif %}">
+            <div class="card-icon">🎯</div>
+            <h3>Model Training</h3>
+            <p class="status-text">{{ 'Completed' if status.model_trained else 'Not Started' }}</p>
+            <a href="{{ url_for('train_page') }}" class="btn btn-primary">
+                {{ 'View Details' if status.model_trained else 'Start Now' }}
+            </a>
+        </div>
+
+        <div class="status-card {% if status.tracking_done %}completed{% endif %}">
+            <div class="card-icon">🎬</div>
+            <h3>Fish Tracking</h3>
+            <p class="status-text">{{ 'Completed' if status.tracking_done else 'Not Started' }}</p>
+            <a href="{{ url_for('track_page') }}" class="btn btn-primary">
+                {{ 'View Results' if status.tracking_done else 'Start Now' }}
+            </a>
+        </div>
+    </div>
+
+    <div class="pipeline-overview">
+        <h2>Pipeline Progress</h2>
+        <div class="pipeline-steps">
+            <div class="step {% if status.data_prepared %}completed{% endif %}">
+                <div class="step-number">1</div>
+                <div class="step-label">Prepare Data</div>
+            </div>
+            <div class="step-arrow">→</div>
+            <div class="step {% if status.model_trained %}completed{% endif %}">
+                <div class="step-number">2</div>
+                <div class="step-label">Train Model</div>
+            </div>
+            <div class="step-arrow">→</div>
+            <div class="step {% if status.tracking_done %}completed{% endif %}">
+                <div class="step-number">3</div>
+                <div class="step-label">Track Fish</div>
+            </div>
+        </div>
+    </div>
+
+    <div class="quick-actions">
+        <h2>Quick Actions</h2>
+        <div class="action-buttons">
+            <button class="btn btn-large" onclick="runFullPipeline()">
+                🚀 Run Complete Pipeline
+            </button>
+            <a href="{{ url_for('test_page') }}" class="btn btn-large btn-secondary">
+                🔍 Test Image Detection
+            </a>
+            <a href="{{ url_for('video_player_page') }}" class="btn btn-large btn-secondary">
+                🎬 Video Player
+            </a>
+            <a href="{{ url_for('results_page') }}" class="btn btn-large btn-secondary">
+                📁 View Results
+            </a>
+        </div>
+    </div>
+
+    {% if status.error %}
+    <div class="alert alert-error">
+        <strong>Error:</strong> {{ status.error }}
+    </div>
+    {% endif %}
+
+    <div class="system-info">
+        <h2>System Information</h2>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Last Update:</span>
+                <span class="info-value" id="last-update">{{ status.last_update or 'Never' }}</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Dataset:</span>
+                <span class="info-value">Dataset/yolo_dataset/</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Model:</span>
+                <span class="info-value">runs/train/fish_detection/weights/best.pt</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Output:</span>
+                <span class="info-value">output/fish_tracking.mp4</span>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+function runFullPipeline() {
+    if (confirm('This will run the complete pipeline: Prepare → Train → Track. Continue?')) {
+        window.location.href = '{{ url_for("prepare_page") }}';
+    }
+}
+</script>
+{% endblock %}

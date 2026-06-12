@@ -1,0 +1,149 @@
+{% extends "base.html" %}
+
+{% block title %}Track Fish - Fish Detection{% endblock %}
+
+{% block content %}
+<div class="page-container">
+    <h1 class="page-title">🎬 Fish Tracking</h1>
+    
+    <div class="info-box">
+        <h3>About Fish Tracking</h3>
+        <p>Use the trained model to detect and track fish across video frames. The system will process all frames and create an output video with tracked fish.</p>
+    </div>
+
+    <div class="card">
+        <h3>Tracking Configuration</h3>
+        <form id="track-form">
+            <div class="form-group">
+                <label for="conf_threshold">Confidence Threshold: <span id="conf-value">0.25</span></label>
+                <input type="range" id="conf_threshold" name="conf_threshold" 
+                       min="0.1" max="0.9" step="0.05" value="0.25"
+                       oninput="document.getElementById('conf-value').textContent = this.value">
+                <small>Lower values detect more fish (but may include false positives). Higher values are more selective.</small>
+            </div>
+
+            <button type="button" id="track-btn" class="btn btn-primary btn-large" onclick="startTracking()">
+                🚀 Start Tracking
+            </button>
+        </form>
+    </div>
+
+    <div id="tracking-progress" style="display: none;">
+        <div class="card">
+            <h3>Tracking Progress</h3>
+            <div class="progress-bar">
+                <div id="progress-fill" class="progress-fill" style="width: 0%"></div>
+            </div>
+            <p id="progress-text" class="progress-text">Processing frames...</p>
+        </div>
+    </div>
+
+    <div class="card">
+        <h3>Tracking Information</h3>
+        <div class="info-grid">
+            <div class="info-item">
+                <span class="info-label">Input:</span>
+                <span class="info-value">Dataset/Video/images/</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Output:</span>
+                <span class="info-value">output/tracked_frames/</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Video:</span>
+                <span class="info-value">output/fish_tracking.mp4</span>
+            </div>
+            <div class="info-item">
+                <span class="info-label">Status:</span>
+                <span class="info-value" id="tracking-status">{{ 'Completed' if status.tracking_done else 'Not Started' }}</span>
+            </div>
+        </div>
+    </div>
+
+    {% if status.error %}
+    <div class="alert alert-error">
+        <strong>Error:</strong> {{ status.error }}
+    </div>
+    {% endif %}
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+let trackingInterval;
+
+function startTracking() {
+    const conf_threshold = document.getElementById('conf_threshold').value;
+    const btn = document.getElementById('track-btn');
+    const progressSection = document.getElementById('tracking-progress');
+    const progressFill = document.getElementById('progress-fill');
+    const progressText = document.getElementById('progress-text');
+
+    btn.disabled = true;
+    btn.textContent = '⏳ Tracking in Progress...';
+    progressSection.style.display = 'block';
+    progressFill.style.width = '0%';
+    progressText.textContent = 'Starting tracking...';
+
+    fetch('/api/track', {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({
+            conf_threshold: parseFloat(conf_threshold)
+        })
+    })
+    .then(response => response.json())
+    .then(data => {
+        if (data.success) {
+            progressText.textContent = 'Tracking started...';
+            
+            // Start polling for progress
+            trackingInterval = setInterval(checkTrackingProgress, 2000);
+        } else {
+            alert('Error: ' + data.error);
+            btn.disabled = false;
+            btn.textContent = '🚀 Start Tracking';
+        }
+    })
+    .catch(error => {
+        alert('Error: ' + error.message);
+        btn.disabled = false;
+        btn.textContent = '🚀 Start Tracking';
+    });
+}
+
+function checkTrackingProgress() {
+    fetch('/api/tracking_progress')
+    .then(response => response.json())
+    .then(data => {
+        const progressFill = document.getElementById('progress-fill');
+        const progressText = document.getElementById('progress-text');
+        const btn = document.getElementById('track-btn');
+        const trackingStatus = document.getElementById('tracking-status');
+
+        progressFill.style.width = data.progress + '%';
+        
+        if (data.progress < 100) {
+            progressText.textContent = `Tracking in progress: ${data.progress}%`;
+        } else {
+            progressText.textContent = 'Tracking complete!';
+            clearInterval(trackingInterval);
+            btn.disabled = false;
+            btn.textContent = '🚀 Start Tracking';
+            trackingStatus.textContent = 'Completed';
+            
+            setTimeout(() => {
+                if (confirm('Tracking complete! View results?')) {
+                    window.location.href = '/results';
+                }
+            }, 1000);
+        }
+    })
+    .catch(error => {
+        console.error('Error checking progress:', error);
+    });
+}
+</script>
+{% endblock %}

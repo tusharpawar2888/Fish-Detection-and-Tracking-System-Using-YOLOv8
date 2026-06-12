@@ -1,0 +1,13 @@
+# YOLOv8 Training Configuration for Fish Detection
+
+# Path to dataset (relative to this file)
+path: ./Dataset/yolo_dataset
+train: images/train
+val: images/val
+
+# Number of classes
+nc: 1
+
+# Class names
+names:
+  0: fish
